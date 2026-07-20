@@ -155,7 +155,10 @@ class CameraAIServer(BaseHTTPRequestHandler):
             raw = self.rfile.read(length) if length else b""
             village = query.get("village", ["Kalkere"])[0]
             queue = query.get("queue", ["1"])[0] != "0"
-            self._json(_detect_uploaded(raw, village, queue))
+            if query.get("debug", ["0"])[0] == "1":
+                self._json(_debug_scores(raw))
+            else:
+                self._json(_detect_uploaded(raw, village, queue))
         else:
             self.send_response(404)
             self.end_headers()
@@ -429,6 +432,30 @@ def _detect_on_frame(frame, village, synthetic=False):
     cv2.imwrite(snap_path, annotated)
     return _queue_detection(chosen["object_type"], chosen["confidence"], snap_path,
                             village, species=chosen.get("species"), synthetic=synthetic)
+
+
+def _debug_scores(raw):
+    """Show every prompt match for one image, including sub-threshold ones."""
+    if MODEL is None:
+        return {"status": "error", "error": "AI model offline"}
+    try:
+        import numpy as np
+        from ai_detector import raw_scores
+        frame = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR)
+        if frame is None:
+            return {"status": "error", "error": "Could not read that image"}
+        scores = raw_scores(frame, model=MODEL)
+        return {
+            "status": "ok",
+            "live_threshold": LIVE_CONFIDENCE,
+            "upload_threshold": CONFIDENCE,
+            "matches": scores,
+            "verdict": ("nothing matched at all — the prompts need rewording"
+                        if not scores else
+                        f"top match '{scores[0]['prompt']}' at {scores[0]['confidence']:.0%}"),
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"status": "error", "error": str(exc)}
 
 
 def _detect_uploaded(raw, village, queue=True):

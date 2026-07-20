@@ -277,6 +277,30 @@ def analyze_frame(
     return annotated, payload
 
 
+def raw_scores(frame, model=None, top_n: int = 12) -> list[dict[str, Any]]:
+    """
+    Diagnostic: every prompt the model matched, INCLUDING matches far below the
+    alert threshold.
+
+    When an animal "isn't detected", this distinguishes the two possible
+    causes: the model scored it weakly (threshold problem — tune the number)
+    or it never fired at all (prompt problem — change the wording).
+    """
+    model = model or load_model()
+    results = model.predict(source=frame, conf=0.01, verbose=False)
+    out: list[dict[str, Any]] = []
+    for result in results:
+        for box in result.boxes:
+            raw_name = result.names[int(box.cls[0])]
+            out.append({
+                "prompt": raw_name,
+                "maps_to": _NAME_TO_LABEL.get(raw_name),
+                "confidence": round(float(box.conf[0]), 4),
+            })
+    out.sort(key=lambda d: d["confidence"], reverse=True)
+    return out[:top_n]
+
+
 def _iou(a: list[int], b: list[int]) -> float:
     """Intersection-over-union of two [x1, y1, x2, y2] boxes."""
     ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
