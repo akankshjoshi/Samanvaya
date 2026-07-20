@@ -6,12 +6,22 @@ import { API_BASE } from '../lib/api';
 
 const API = API_BASE;
 
+interface Box {
+  x1: number; y1: number; x2: number; y2: number;
+  label: string;
+  species?: string;
+  confidence: number;
+  threat: boolean;
+}
+
 interface LiveResult {
   found: boolean;
   prediction?: string;
   species?: string; // raw open-vocab match, e.g. "tiger" behind "Big Cat"
   confidence?: number;
-  annotated?: string | null;
+  boxes?: Box[];
+  w?: number; // frame dimensions the boxes were measured against
+  h?: number;
 }
 
 /**
@@ -81,7 +91,12 @@ export const LiveDetection: React.FC<{ village: string; locale: string }> = ({ v
   const start = async () => {
     setErr(null); setStarting(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+      // Ask for 720p so the stage looks sharp; the browser falls back to
+      // whatever the camera actually supports.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
@@ -113,18 +128,49 @@ export const LiveDetection: React.FC<{ village: string; locale: string }> = ({ v
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Camera stage */}
-      <div className={`relative aspect-[4/3] rounded-2xl overflow-hidden bg-slate-950 border-2 transition-colors ${
+      {/* Camera stage — full width, 16:9, so the animal is actually visible */}
+      <div className={`relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 border-2 transition-colors ${
         threatSeen ? 'border-red-500 animate-pulse' : result?.found ? 'border-amber-400' : 'border-slate-800/60'
       }`}>
-        {/* Hidden capture video + canvas */}
-        <video ref={videoRef} className={active && !result?.annotated ? 'w-full h-full object-cover' : 'hidden'} muted playsInline />
+        {/* The REAL video stays on screen at full frame rate. Detection boxes are
+            drawn over it, instead of replacing it with a 1 fps rendered frame. */}
+        <video
+          ref={videoRef}
+          className={active ? 'absolute inset-0 w-full h-full object-contain' : 'hidden'}
+          muted
+          playsInline
+        />
         <canvas ref={canvasRef} className="hidden" />
 
-        {/* Boxed AI frame */}
-        {active && result?.annotated && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={result.annotated} alt="live detection" className="w-full h-full object-cover" />
+        {/* Box overlay */}
+        {active && (
+          <svg
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            viewBox={`0 0 ${result?.w ?? 640} ${result?.h ?? 480}`}
+            preserveAspectRatio="xMidYMid meet"
+          >
+            {(result?.boxes ?? []).map((b, i) => (
+              <g key={i}>
+                <rect
+                  x={b.x1} y={b.y1} width={b.x2 - b.x1} height={b.y2 - b.y1}
+                  fill="none" strokeWidth="4"
+                  stroke={b.threat ? '#ef4444' : '#facc15'}
+                />
+                <rect
+                  x={b.x1} y={Math.max(0, b.y1 - 26)}
+                  width={Math.max(120, (b.label.length + 6) * 11)} height="26"
+                  fill={b.threat ? '#ef4444' : '#facc15'}
+                />
+                <text
+                  x={b.x1 + 6} y={Math.max(0, b.y1 - 26) + 18}
+                  fontSize="16" fontWeight="700"
+                  fill={b.threat ? '#ffffff' : '#1e293b'}
+                >
+                  {b.label} {b.confidence}%
+                </text>
+              </g>
+            ))}
+          </svg>
         )}
 
         {!active && (

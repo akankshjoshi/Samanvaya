@@ -167,7 +167,7 @@ export const Prediction: React.FC = () => {
 
         {/* LIVE camera mode */}
         {mode === 'live' && (
-          <div className="max-w-md">
+          <div className="max-w-3xl">
             <select
               value={village}
               onChange={(e) => setVillage(e.target.value)}

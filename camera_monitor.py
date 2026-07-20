@@ -133,7 +133,9 @@ class CameraAIServer(BaseHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        # POST matters: the live camera and uploads both POST image bytes, and a
+        # stricter browser (Safari) will refuse the preflight without it.
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         super().end_headers()
 
@@ -371,21 +373,24 @@ def _queue_detection(prediction, confidence, snapshot_path, village, species=Non
 
 
 def _infer(frame):
-    """Thread-safe single-frame inference. Returns (annotated_bgr, chosen_det|None)."""
+    """Thread-safe single-frame inference.
+
+    Returns (annotated_bgr, chosen_det|None, all_dets).
+    """
     with INFER_LOCK:
         annotated, payload = analyze_frame(frame, confidence_threshold=CONFIDENCE, model=MODEL)
     dets = payload.get("detections", [])
     if not dets:
-        return annotated, None
+        return annotated, None, []
     # Prefer the wild-animal threat (Elephant / Big Cat / Wild Boar); else the top human.
     threats = [d for d in dets if d.get("is_threat")]
     chosen = max(threats or dets, key=lambda d: d["confidence"])
-    return annotated, chosen
+    return annotated, chosen, dets
 
 
 def _detect_on_frame(frame, village, synthetic=False):
     """Run the real model on one BGR frame; queue a pending guard alert if relevant."""
-    annotated, chosen = _infer(frame)
+    annotated, chosen, _ = _infer(frame)
     if chosen is None:
         return None
     det_id = f"det-{int(time.time() * 1000)}"
@@ -428,18 +433,34 @@ def _detect_uploaded(raw, village, queue=True):
                 "village": det["village"], "snapshot": det["snapshot"],
             }
 
-        # Live-stream: infer + return annotated frame inline (no queuing).
-        annotated, chosen = _infer(frame)
-        ok, buf = cv2.imencode(".jpg", annotated)
-        data_url = "data:image/jpeg;base64," + base64.b64encode(buf).decode() if ok else None
+        # LIVE mode: return box COORDINATES, not a rendered frame.
+        #
+        # We used to ship back a base64 JPEG with the boxes burned in, which the
+        # UI painted over the webcam — so the "live camera" was really a 1 fps
+        # slideshow that looked frozen. Sending coordinates lets the browser keep
+        # showing its own smooth video and draw the boxes on top, and cuts the
+        # response from ~100KB per frame to a few hundred bytes.
+        _annotated, chosen, dets = _infer(frame)
+        h, w = frame.shape[:2]
+        boxes = [
+            {
+                "x1": d["bounding_box"][0], "y1": d["bounding_box"][1],
+                "x2": d["bounding_box"][2], "y2": d["bounding_box"][3],
+                "label": d["object_type"],
+                "species": d.get("species"),
+                "confidence": int(round(d["confidence"] * 100)),
+                "threat": bool(d.get("is_threat")),
+            }
+            for d in dets
+        ]
         if chosen is None:
-            return {"status": "ok", "found": False, "annotated": data_url}
+            return {"status": "ok", "found": False, "boxes": [], "w": w, "h": h}
         return {
             "status": "ok", "found": True,
             "prediction": chosen["object_type"],
             "species": chosen.get("species"),
             "confidence": int(round(chosen["confidence"] * 100)),
-            "annotated": data_url,
+            "boxes": boxes, "w": w, "h": h,
         }
     except Exception as exc:  # noqa: BLE001
         return {"status": "error", "error": str(exc)}
