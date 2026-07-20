@@ -88,6 +88,7 @@ try:
     import cv2
     from ai_detector import analyze_frame, load_model
     from alerts import send_sms_msg91, numbers_for_zone, _to_local_str
+    from notify import notify_alert, alert_phones
     MODEL = load_model()
     print("[camera_monitor] Real YOLOv8 model loaded ✅")
 except Exception as exc:  # noqa: BLE001
@@ -256,7 +257,7 @@ def _resolve(det_id, approve):
 
 
 def _send_real_sms(det):
-    """Fire the real MSG91 SMS for an approved detection."""
+    """Fan an approved detection out over every notification channel."""
     print(f"\n[APPROVED] Guard confirmed {det['prediction']} "
           f"({det['confidence']}%) at {det['camera']} / {det['village']}")
     if MODEL is None:
@@ -265,17 +266,28 @@ def _send_real_sms(det):
     try:
         zone = det["village"].lower()
         village, numbers = numbers_for_zone(zone)
-        when = _to_local_str(__import__("datetime").datetime.now(
-            __import__("datetime").timezone.utc).isoformat())
-        result = send_sms_msg91(numbers, {"var1": village, "var2": when})
-        if result.get("stub"):
+        # Village numbers from recipients.json, plus any operator on ALERT_PHONES.
+        numbers = list(dict.fromkeys(numbers + alert_phones()))
+
+        out = notify_alert(det["prediction"], village, det["confidence"],
+                           numbers=numbers)
+
+        sms, mail = out["sms"], out["email"]
+        if sms.get("stub"):
             print(f" >>> SMS (test mode) queued for {len(numbers)} resident(s) of {village}")
-        elif result.get("ok"):
-            print(f" >>> ✅ MSG91 SMS sent to {len(numbers)} resident(s) of {village}")
+        elif sms.get("ok"):
+            print(f" >>> ✅ SMS sent to {len(numbers)} resident(s) of {village}")
         else:
-            print(f" >>> ⚠️ SMS failed: {result.get('error')}")
-    except Exception as exc:  # noqa: BLE001
-        print(f" >>> ⚠️ SMS error: {exc}")
+            print(f" >>> ⚠️ SMS failed: {sms.get('error')}")
+
+        if mail.get("stub"):
+            print(" >>> EMAIL (test mode — set SMTP_USER/SMTP_PASSWORD to send for real)")
+        elif mail.get("ok"):
+            print(f" >>> ✅ Email sent to {', '.join(mail.get('recipients', []))}")
+        else:
+            print(f" >>> ⚠️ Email failed: {mail.get('error')}")
+    except Exception as exc:  # noqa: BLE001 — a notification must never kill the server
+        print(f" >>> ⚠️ Notification error: {exc}")
 
 
 def _broadcast_all():
