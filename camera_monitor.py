@@ -88,7 +88,7 @@ try:
     import cv2
     from ai_detector import analyze_frame, load_model
     from alerts import send_sms_msg91, numbers_for_zone, _to_local_str
-    from notify import notify_alert, alert_phones
+    from notify import notify_alert, alert_phones, alert_emails, send_email
     MODEL = load_model()
     print("[camera_monitor] Real YOLOv8 model loaded ✅")
 except Exception as exc:  # noqa: BLE001
@@ -313,6 +313,19 @@ def _broadcast_all():
             villages_hit.append(info.get("village", zone_id))
         print(f" >>> Broadcast queued to {total} resident(s) across "
               f"{len(villages_hit)} village(s).")
+
+        # Email the operator one summary of the whole broadcast.
+        mail = send_email(
+            alert_emails(),
+            "🐘 SAMANVAYA: village-wide alert broadcast",
+            f"A range-wide wildlife alert was broadcast at {when}.\n\n"
+            f"Villages notified: {', '.join(villages_hit)}\n"
+            f"Residents reached: {total}\n\n"
+            f"-- SAMANVAYA early-warning system\n",
+        )
+        if mail.get("ok") and not mail.get("stub"):
+            print(f" >>> ✅ Broadcast summary emailed to {', '.join(mail.get('recipients', []))}")
+
         return {"status": "success", "sent": total, "villages": villages_hit}
     except Exception as exc:  # noqa: BLE001
         print(f" >>> ⚠️ Broadcast error: {exc}")
