@@ -34,6 +34,7 @@ import base64
 import random
 import socket
 import threading
+import mimetypes
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 # Hosting platforms (Render / Railway / Fly) inject the port to bind on.
@@ -43,6 +44,8 @@ PORT = int(os.environ.get("PORT", "8082"))
 # browser will try to load snapshots from the viewer's own machine.
 PUBLIC_BASE = os.environ.get("SAMANVAYA_PUBLIC_URL", f"http://localhost:{PORT}").rstrip("/")
 SAMPLE_DIR = os.path.join(os.path.dirname(__file__), "ai_samples")
+# Built React app, present only in the single-container (Hugging Face) deploy.
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 SNAP_DIR = os.path.join(os.path.dirname(__file__), "ai_snapshots")
 DETECT_INTERVAL = float(os.environ.get("SAMANVAYA_INTERVAL", "12"))
 # Open-vocabulary matches (especially small items like keys/pen) score a bit
@@ -186,6 +189,34 @@ class CameraAIServer(BaseHTTPRequestHandler):
             self._send_snapshot(det_id)
 
         else:
+            # Anything else: serve the built React app, when one is bundled
+            # alongside us (single-container deploy). Falls back to 404 in
+            # local dev, where Vite serves the frontend on its own port.
+            self._send_static(path)
+
+    def _send_static(self, path):
+        """Serve the built frontend from ./static (created by the Docker build)."""
+        if not os.path.isdir(STATIC_DIR):
+            self.send_response(404)
+            self.end_headers()
+            return
+        rel = path.lstrip("/") or "index.html"
+        target = os.path.normpath(os.path.join(STATIC_DIR, rel))
+        # Never let a crafted path escape the static directory.
+        if not target.startswith(STATIC_DIR) or not os.path.isfile(target):
+            target = os.path.join(STATIC_DIR, "index.html")  # SPA fallback
+        try:
+            with open(target, "rb") as fh:
+                body = fh.read()
+            ctype = mimetypes.guess_type(target)[0] or "application/octet-stream"
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except OSError:
             self.send_response(404)
             self.end_headers()
 

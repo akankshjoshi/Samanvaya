@@ -39,3 +39,6 @@ ai_snapshots/
 
 # downloaded model weights (CLIP text encoder, 338MB)
 weights/
+
+# built frontend, produced inside the Docker build
+static/
