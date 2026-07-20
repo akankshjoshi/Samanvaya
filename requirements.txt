@@ -1,0 +1,5 @@
+# SAMANVAYA AI service (camera_monitor.py + ai_detector.py)
+# torch is pulled in by ultralytics; the CPU wheel is enough — no GPU needed.
+ultralytics==8.4.101
+opencv-python-headless==4.10.0.84
+numpy<2

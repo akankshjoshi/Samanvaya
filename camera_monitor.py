@@ -36,7 +36,12 @@ import socket
 import threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
-PORT = 8082
+# Hosting platforms (Render / Railway / Fly) inject the port to bind on.
+PORT = int(os.environ.get("PORT", "8082"))
+# Public URL of THIS server, used to build snapshot links. Locally that is
+# localhost; when deployed it must be the platform's public HTTPS URL, or the
+# browser will try to load snapshots from the viewer's own machine.
+PUBLIC_BASE = os.environ.get("SAMANVAYA_PUBLIC_URL", f"http://localhost:{PORT}").rstrip("/")
 SAMPLE_DIR = os.path.join(os.path.dirname(__file__), "ai_samples")
 SNAP_DIR = os.path.join(os.path.dirname(__file__), "ai_snapshots")
 DETECT_INTERVAL = float(os.environ.get("SAMANVAYA_INTERVAL", "12"))
@@ -327,7 +332,7 @@ def _queue_detection(prediction, confidence, snapshot_path, village, species=Non
         "_snapshot_path": snapshot_path,
         "_synthetic": synthetic,  # canned background frame, not a real camera hit
     }
-    det["snapshot"] = f"http://localhost:{PORT}/snapshot?id={det['id']}"
+    det["snapshot"] = f"{PUBLIC_BASE}/snapshot?id={det['id']}"
     pending_detections.append(det)
     print(f"\n[AI DETECTION] {prediction} ({det['confidence']}%) -> "
           f"queued for guard approval ({village})")

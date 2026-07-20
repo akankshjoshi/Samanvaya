@@ -1,0 +1,21 @@
+# Render blueprint for the SAMANVAYA AI service.
+# In Render: New -> Blueprint -> pick this repo. It reads this file.
+#
+# NOTE ON PLAN: ultralytics pulls in torch; the process needs ~1.5-2GB RAM once
+# YOLO-World is loaded. Render's free (512MB) instance WILL be OOM-killed —
+# `standard` is the smallest plan that reliably holds it.
+services:
+  - type: web
+    name: samanvaya-ai
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: standard
+    healthCheckPath: /detections
+    envVars:
+      # Set this to the service's own public URL after the first deploy, so
+      # snapshot image links point at the server instead of localhost.
+      - key: SAMANVAYA_PUBLIC_URL
+        sync: false
+      # Background demo frames stay muted this long after any real detection.
+      - key: SAMANVAYA_LIVE_HOLD
+        value: "90"
