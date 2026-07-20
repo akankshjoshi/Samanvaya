@@ -7,6 +7,11 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      // Small phones (iPhone SE / most Android) sit below this; the header
+      // drops its optional labels under it so nothing overflows.
+      screens: {
+        xs: '420px',
+      },
       colors: {
         forest: {
           50: '#e8f5e9',

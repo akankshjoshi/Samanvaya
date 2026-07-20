@@ -51,6 +51,10 @@ DETECT_INTERVAL = float(os.environ.get("SAMANVAYA_INTERVAL", "12"))
 # Open-vocabulary matches (especially small items like keys/pen) score a bit
 # lower than COCO classes, so the default threshold is slightly relaxed.
 CONFIDENCE = float(os.environ.get("SAMANVAYA_CONFIDENCE", "0.35"))
+# The live camera is a harder input than a clean photo — an animal shown on a
+# phone screen loses contrast and detail, so big cats and boar land well below
+# the still-image threshold. Live mode gets its own, lower bar.
+LIVE_CONFIDENCE = float(os.environ.get("SAMANVAYA_LIVE_CONFIDENCE", "0.20"))
 VILLAGES = ["Kalkere", "Ragihalli", "Bannerghatta"]
 
 os.makedirs(SNAP_DIR, exist_ok=True)
@@ -397,13 +401,15 @@ def _queue_detection(prediction, confidence, snapshot_path, village, species=Non
     return det
 
 
-def _infer(frame):
+def _infer(frame, threshold=None):
     """Thread-safe single-frame inference.
 
     Returns (annotated_bgr, chosen_det|None, all_dets).
     """
     with INFER_LOCK:
-        annotated, payload = analyze_frame(frame, confidence_threshold=CONFIDENCE, model=MODEL)
+        annotated, payload = analyze_frame(
+            frame, confidence_threshold=threshold if threshold is not None else CONFIDENCE,
+            model=MODEL)
     dets = payload.get("detections", [])
     if not dets:
         return annotated, None, []
@@ -465,7 +471,7 @@ def _detect_uploaded(raw, village, queue=True):
         # slideshow that looked frozen. Sending coordinates lets the browser keep
         # showing its own smooth video and draw the boxes on top, and cuts the
         # response from ~100KB per frame to a few hundred bytes.
-        _annotated, chosen, dets = _infer(frame)
+        _annotated, chosen, dets = _infer(frame, threshold=LIVE_CONFIDENCE)
         h, w = frame.shape[:2]
         boxes = [
             {

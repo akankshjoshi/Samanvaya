@@ -95,15 +95,24 @@ from ultralytics import YOLO  # noqa: E402
 # picks it up automatically.
 OPEN_VOCAB_PROMPTS: dict[str, str] = {
     # -- wildlife threats ---------------------------------------------------
+    # Several phrasings per animal on purpose: an open-vocabulary model matches
+    # a TEXT embedding, so "wild pig" can fire on a frame where "wild boar"
+    # scores just under the threshold. Synonyms that resolve to the SAME label
+    # raise recall without adding a competing class.
     "tiger": "Big Cat",
     "lion": "Big Cat",
     "leopard": "Big Cat",
     "jaguar": "Big Cat",
     "cheetah": "Big Cat",
     "snow leopard": "Big Cat",
+    "panther": "Big Cat",
+    "big cat": "Big Cat",
     "elephant": "Elephant",
+    "asian elephant": "Elephant",
     "wild boar": "Wild Boar",
     "warthog": "Wild Boar",
+    "wild pig": "Wild Boar",
+    "boar": "Wild Boar",
     # -- people (at risk, not a threat) ------------------------------------
     "person": "Human",
 }
@@ -235,10 +244,18 @@ def analyze_frame(
                 }
             )
 
-            # Box label shows the raw match when it adds detail: "Big Cat (tiger)".
-            label = object_type if raw_name.lower() == object_type.lower() \
-                else f"{object_type} ({raw_name})"
-            _draw_box(annotated, (x1, y1, x2, y2), label, confidence, object_type)
+    # Synonym prompts ("elephant" + "asian elephant") both fire on the same
+    # animal, which would draw two boxes over one body. Keep the most confident
+    # detection whenever two boxes of the same label overlap heavily.
+    detections = _merge_duplicate_boxes(detections)
+
+    for det in detections:
+        x1, y1, x2, y2 = det["bounding_box"]
+        raw_name, object_type = det["species"], det["object_type"]
+        # Box label shows the raw match when it adds detail: "Big Cat (tiger)".
+        label = object_type if raw_name.lower() == object_type.lower() \
+            else f"{object_type} ({raw_name})"
+        _draw_box(annotated, (x1, y1, x2, y2), label, det["confidence"], object_type)
 
     # A wild animal is the threat, so the alert is raised only when a threat
     # object is present — not merely when a human is seen.
@@ -258,6 +275,39 @@ def analyze_frame(
         "detections": detections,
     }
     return annotated, payload
+
+
+def _iou(a: list[int], b: list[int]) -> float:
+    """Intersection-over-union of two [x1, y1, x2, y2] boxes."""
+    ix1, iy1 = max(a[0], b[0]), max(a[1], b[1])
+    ix2, iy2 = min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, ix2 - ix1) * max(0, iy2 - iy1)
+    if inter == 0:
+        return 0.0
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[2] - b[0]) * (b[3] - b[1])
+    union = area_a + area_b - inter
+    return inter / union if union else 0.0
+
+
+def _merge_duplicate_boxes(dets: list[dict[str, Any]],
+                           iou_threshold: float = 0.55) -> list[dict[str, Any]]:
+    """
+    Drop synonym duplicates: same label, heavily overlapping boxes.
+
+    Two prompts for one animal ("wild boar" and "wild pig") each produce a box,
+    so without this the UI would stack labels on a single body. Boxes of
+    DIFFERENT labels are always kept — a leopard standing beside a person must
+    stay two detections.
+    """
+    kept: list[dict[str, Any]] = []
+    for det in sorted(dets, key=lambda d: d["confidence"], reverse=True):
+        if any(k["object_type"] == det["object_type"]
+               and _iou(k["bounding_box"], det["bounding_box"]) >= iou_threshold
+               for k in kept):
+            continue
+        kept.append(det)
+    return kept
 
 
 def _draw_box(
