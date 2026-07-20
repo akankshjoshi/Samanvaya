@@ -1,0 +1,41 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ---- SECRETS — never commit real keys. Use .env.example as the template. ----
+.env
+.env.local
+.env.*.local
+recipients.json
+
+# ---- Python / AI runtime artefacts ----
+__pycache__/
+*.pyc
+# YOLO weights (31MB) — they auto-download on first run
+*.pt
+# detection snapshots generated at runtime (41MB)
+ai_snapshots/
+
+# downloaded model weights (CLIP text encoder, 338MB)
+weights/
