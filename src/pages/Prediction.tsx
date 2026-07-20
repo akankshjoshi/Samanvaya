@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { LiveDetection } from '../components/LiveDetection';
+import { RadarScope } from '../components/RadarScope';
 import { speciesEmoji, isThreat } from '../lib/species';
 import { API_BASE } from '../lib/api';
 
@@ -297,6 +298,9 @@ export const Prediction: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Sonar-style radar + audible alert on every new contact */}
+      <RadarScope detections={feed} locale={locale} />
 
       {/* Live camera detections feed */}
       <div className="bg-white dark:bg-slate-900 rounded-[28px] p-5 border border-slate-200/40 dark:border-slate-800/40 shadow-premium">
