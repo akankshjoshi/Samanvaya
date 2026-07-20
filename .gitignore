@@ -42,3 +42,6 @@ weights/
 
 # built frontend, produced inside the Docker build
 static/
+
+# downloaded reference photos used to tune detection thresholds
+test_images/

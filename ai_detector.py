@@ -106,7 +106,9 @@ OPEN_VOCAB_PROMPTS: dict[str, str] = {
     "cheetah": "Big Cat",
     "snow leopard": "Big Cat",
     "panther": "Big Cat",
-    "big cat": "Big Cat",
+    # NOTE: a generic "big cat" prompt was removed — measured at 0.162 on a
+    # WILD BOAR photo, i.e. it fires on the wrong animal. Species-specific
+    # prompts are both more accurate and safer.
     "elephant": "Elephant",
     "asian elephant": "Elephant",
     "wild boar": "Wild Boar",
@@ -135,6 +137,26 @@ COCO_NAME_TO_LABEL: dict[str, str] = {
 # Wild animals are the threat; humans are still detected (they are the people
 # at risk) but do NOT by themselves raise an alert. Items never alert.
 THREAT_TYPES: set[str] = {"Elephant", "Big Cat", "Wild Boar"}
+
+# PER-CLASS confidence floors, measured — not guessed.
+#
+# An open-vocabulary model does not score every animal on the same scale. On
+# clean reference photos this model returns:
+#     elephant  0.85    leopard 0.48-0.62    tiger 0.39    wild boar 0.23-0.26
+# A single global threshold therefore cannot work: set it high enough to trust
+# an elephant and wild boar is never detected; set it low enough for boar and
+# a boar photo starts registering as a big cat (measured at 0.162).
+#
+# So each class gets its own floor, sitting just under what that animal
+# actually scores. Raise a value if you see false positives for that class.
+CLASS_MIN_CONF: dict[str, float] = {
+    "Wild Boar": 0.12,   # scores lowest of all; needs the most generous floor
+    "Big Cat": 0.28,     # above the 0.162 a boar photo scored as "big cat"
+    "Elephant": 0.25,
+    "Human": 0.30,
+}
+# Used as the model's own cutoff; per-class filtering happens after.
+_MIN_CONF = min(CLASS_MIN_CONF.values())
 
 # BGR colours (OpenCV convention) used for the bounding boxes / labels.
 # Items not listed fall back to green.
@@ -214,9 +236,14 @@ def analyze_frame(
     model = model or load_model()
     annotated = frame.copy()
 
+    # Run the model at the most permissive floor, then apply each class's own
+    # threshold below. `confidence_threshold` acts as an extra floor on top,
+    # so a caller can still tighten things but never silently drop a class
+    # that simply scores low by nature (wild boar).
+    floor = confidence_threshold if confidence_threshold is not None else 0.0
     results = model.predict(
         source=frame,
-        conf=confidence_threshold,
+        conf=min(_MIN_CONF, floor) if floor else _MIN_CONF,
         verbose=False,
     )
 
@@ -232,6 +259,9 @@ def analyze_frame(
                 continue
 
             confidence = round(float(box.conf[0]), 4)
+            # Each class clears its OWN bar (see CLASS_MIN_CONF).
+            if confidence < max(CLASS_MIN_CONF.get(object_type, 0.3), floor):
+                continue
             x1, y1, x2, y2 = (int(v) for v in box.xyxy[0])
 
             detections.append(

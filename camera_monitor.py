@@ -50,11 +50,12 @@ SNAP_DIR = os.path.join(os.path.dirname(__file__), "ai_snapshots")
 DETECT_INTERVAL = float(os.environ.get("SAMANVAYA_INTERVAL", "12"))
 # Open-vocabulary matches (especially small items like keys/pen) score a bit
 # lower than COCO classes, so the default threshold is slightly relaxed.
-CONFIDENCE = float(os.environ.get("SAMANVAYA_CONFIDENCE", "0.35"))
-# The live camera is a harder input than a clean photo — an animal shown on a
-# phone screen loses contrast and detail, so big cats and boar land well below
-# the still-image threshold. Live mode gets its own, lower bar.
-LIVE_CONFIDENCE = float(os.environ.get("SAMANVAYA_LIVE_CONFIDENCE", "0.20"))
+# Detection thresholds now live per-class in ai_detector.CLASS_MIN_CONF,
+# because the model scores an elephant (~0.85) and a wild boar (~0.25) on
+# completely different scales. These stay only as optional extra floors —
+# unset by default so each class uses its own measured value.
+CONFIDENCE = float(os.environ["SAMANVAYA_CONFIDENCE"]) if os.environ.get("SAMANVAYA_CONFIDENCE") else None
+LIVE_CONFIDENCE = float(os.environ["SAMANVAYA_LIVE_CONFIDENCE"]) if os.environ.get("SAMANVAYA_LIVE_CONFIDENCE") else None
 VILLAGES = ["Kalkere", "Ragihalli", "Bannerghatta"]
 
 os.makedirs(SNAP_DIR, exist_ok=True)
@@ -93,6 +94,7 @@ try:
     from ai_detector import analyze_frame, load_model
     from alerts import send_sms_msg91, numbers_for_zone, _to_local_str
     from notify import notify_alert, alert_phones, alert_emails, send_email
+    from ai_detector import CLASS_MIN_CONF
     MODEL = load_model()
     print("[camera_monitor] Real YOLOv8 model loaded ✅")
 except Exception as exc:  # noqa: BLE001
@@ -447,8 +449,7 @@ def _debug_scores(raw):
         scores = raw_scores(frame, model=MODEL)
         return {
             "status": "ok",
-            "live_threshold": LIVE_CONFIDENCE,
-            "upload_threshold": CONFIDENCE,
+            "per_class_thresholds": CLASS_MIN_CONF,
             "matches": scores,
             "verdict": ("nothing matched at all — the prompts need rewording"
                         if not scores else
