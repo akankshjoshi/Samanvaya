@@ -14,8 +14,8 @@ Configuration (all via environment / .env — never hardcode a password):
 
     SMTP_HOST       smtp.gmail.com                (default)
     SMTP_PORT       587                           (default, STARTTLS)
-    SMTP_USER       your.address@gmail.com
-    SMTP_PASSWORD   a Gmail APP PASSWORD, not your account password
+    SMTP_USER       akanksh.joshi12@gmail.com
+    SMTP_PASSWORD   a Gmail APP PASSWORD, not your accou
     SMTP_FROM       display sender (defaults to SMTP_USER)
     ALERT_EMAILS    comma-separated recipients
     ALERT_PHONES    comma-separated numbers with country code, no '+'
