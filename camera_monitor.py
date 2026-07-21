@@ -376,6 +376,11 @@ def _prune_old_detections():
                 pass
 
 
+# How long an existing unresolved sighting keeps absorbing repeats of the same
+# animal in the same village, instead of filing a new card each time.
+DEDUPE_WINDOW_SECONDS = float(os.environ.get("SAMANVAYA_DEDUPE_WINDOW", "600"))
+
+
 def _queue_detection(prediction, confidence, snapshot_path, village, species=None,
                      synthetic=False):
     _prune_old_detections()
@@ -386,6 +391,39 @@ def _queue_detection(prediction, confidence, snapshot_path, village, species=Non
         for d in pending_detections:
             if d.get("_synthetic") and not d.get("processed"):
                 d["processed"] = True
+
+    # DEDUPE: the live camera re-reports the same animal every few seconds. One
+    # leopard standing in front of the lens is ONE sighting, not forty cards.
+    # Fold a repeat into the existing unresolved card — refresh its time and
+    # keep the best frame — instead of filing another one.
+    now = time.time()
+    for d in pending_detections:
+        if (not d.get("processed")
+                and d["prediction"] == prediction
+                and d["village"] == village
+                and now - d.get("_last_seen", 0) < DEDUPE_WINDOW_SECONDS):
+            d["_last_seen"] = now
+            d["time"] = time.strftime("%I:%M %p")
+            d["sightings"] = d.get("sightings", 1) + 1
+            new_conf = int(round(confidence * 100))
+            if new_conf > d["confidence"]:
+                # Keep the most confident frame as the evidence shown to the guard.
+                d["confidence"] = new_conf
+                if snapshot_path:
+                    old = d.get("_snapshot_path")
+                    d["_snapshot_path"] = snapshot_path
+                    if old and old != snapshot_path and os.path.exists(old):
+                        try:
+                            os.remove(old)
+                        except OSError:
+                            pass
+            elif snapshot_path and os.path.exists(snapshot_path):
+                try:
+                    os.remove(snapshot_path)  # weaker frame — don't keep the file
+                except OSError:
+                    pass
+            return d
+
     det = {
         "id": f"det-{int(time.time() * 1000)}",
         "camera": "Camera 3 - Border East",
@@ -396,7 +434,9 @@ def _queue_detection(prediction, confidence, snapshot_path, village, species=Non
         "village": village,
         "snapshot": None,  # filled below once we have the id
         "processed": False,
+        "sightings": 1,  # how many times this same animal has been re-seen
         "_snapshot_path": snapshot_path,
+        "_last_seen": time.time(),
         "_synthetic": synthetic,  # canned background frame, not a real camera hit
     }
     det["snapshot"] = f"{PUBLIC_BASE}/snapshot?id={det['id']}"

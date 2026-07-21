@@ -324,6 +324,11 @@ export const Prediction: React.FC = () => {
                   <div className="text-[10px] font-black text-slate-700 dark:text-slate-200">
                     {speciesEmoji(d.prediction)} {d.prediction}
                     {d.species && d.species.toLowerCase() !== String(d.prediction).toLowerCase() ? ` (${d.species})` : ''} · {d.confidence}%
+                    {d.sightings > 1 && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-[9px] text-slate-600 dark:text-slate-300">
+                        ×{d.sightings}
+                      </span>
+                    )}
                   </div>
                   <div className="text-[9px] text-slate-400 truncate">📍 {d.village}</div>
                 </div>
