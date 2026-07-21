@@ -4,7 +4,7 @@ import {
   Shield, Sparkles, Globe, ArrowRight, Play, CheckCircle2, 
   MapPin, Bell, Activity, Phone, Users, 
   Clock, AlertTriangle, AlertCircle, Layers, Cpu, Code,
-  Volume2, Award, ChevronRight, Menu, X, Check
+  Volume2, ChevronRight, Menu, X, Check
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
 import { SamanvayaLogo } from '../components/SamanvayaLogo';
@@ -234,7 +234,6 @@ const dict = {
       subheading: "ಬನ್ನೇರುಘಟ್ಟ ರಾಷ್ಟ್ರೀಯ ಉದ್ಯಾನವನದ ಸಮೀಪವಿರುವ ಹಳ್ಳಿಗಳಿಗಾಗಿ ರಿಯಲ್-ಟೈಮ್ ಆನೆ ಚಲನವಲನದ ಮುನ್ನೆಚ್ಚರಿಕೆ ವ್ಯವಸ್ಥೆ. ಮಾನವ-ವನ್ಯಜೀವಿ ಸಂಘರ್ಷ ತಡೆಗಟ್ಟಲು ಸಿದ್ಧಪಡಿಸಲಾಗಿದೆ.",
       getStarted: "ಪ್ರಾರಂಭಿಸಿ",
       watchDemo: "ಲೈವ್ ಡೆಮೊ ವೀಕ್ಷಿಸಿ",
-      deptBadge: "ಕರ್ನಾಟಕ ಅರಣ್ಯ ಇಲಾಖೆಯ ವಿಶೇಷ ಯೋಜನೆ",
       bannerghatta: "ಬನ್ನೇರುಘಟ್ಟ ವಲಯ"
     },
     nav: {
@@ -638,17 +637,6 @@ export const Welcome: React.FC<WelcomeProps> = ({ onFinish }) => {
           {/* Hero Left Content */}
           <div className="lg:col-span-6 flex flex-col items-start text-left">
             
-            {/* Karnataka Department Badge */}
-            <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-400 text-xs font-bold tracking-wide uppercase mb-6"
-            >
-              <Award className="w-4 h-4 animate-bounce" />
-              <span>{t.hero.deptBadge}</span>
-            </motion.div>
-
             {/* Headline */}
             <motion.h1
               initial={{ opacity: 0, y: 20 }}
