@@ -59,7 +59,6 @@ const dict = {
       subheading: "Real-time elephant movement alerts for communities near Bannerghatta National Park. Deployed to mitigate human-wildlife conflict and protect lives.",
       getStarted: "Get Started",
       watchDemo: "Watch Live Demo",
-      deptBadge: "Karnataka Forest Department Initiative",
       bannerghatta: "Bannerghatta Range"
     },
     nav: {
